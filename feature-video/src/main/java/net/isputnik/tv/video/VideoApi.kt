@@ -21,7 +21,9 @@ import java.net.URLEncoder
 @Serializable
 data class Summary(
     val id: String, val title: String, val year: Int? = null, val poster: String? = null,
-    val progress: Progress? = null, val episodes: Int = 0, val watchedEpisodes: Int? = null, val started: Boolean = false
+    val progress: Progress? = null, val episodes: Int = 0, val watchedEpisodes: Int? = null, val started: Boolean = false,
+    /** Which library it is in, so the list under the rows can be one per library. */
+    val libraryId: String? = null
 )
 
 @Serializable
@@ -117,7 +119,7 @@ data class ListedTitle(
     val progress: Progress? = null, val episodes: Int = 0, val watchedEpisodes: Int? = null, val started: Boolean = false
 )
 @Serializable data class TitleList(val name: String? = null, val items: List<ListedTitle> = emptyList())
-@Serializable data class LibraryRef(val id: String, val name: String)
+@Serializable data class LibraryRef(val id: String, val name: String, val kind: String? = null)
 @Serializable data class LibraryList(val libraries: List<LibraryRef> = emptyList())
 
 @Serializable data class Busy(val limit: Int = 0, val reason: String? = null, val title: String? = null)

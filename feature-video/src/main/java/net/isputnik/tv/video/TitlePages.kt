@@ -1,6 +1,9 @@
 package net.isputnik.tv.video
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,10 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +41,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -142,7 +149,7 @@ internal fun MoviePage(video: VideoApi, nav: Navigator, id: String) {
         movie == null && failed -> PageMessage(stringResource(R.string.video_load_failed), stringResource(R.string.video_retry), retry)
         movie == null -> PageMessage(stringResource(R.string.video_loading))
         else -> Backdrop(video, movie.backdrop) {
-            LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(top = 56.dp, bottom = 28.dp)) {
+            TitleList(top = 56.dp, bottom = 28.dp) {
                 item(key = "head") {
                     Column(Modifier.padding(horizontal = PageGutter)) {
                         TitleHead(movie.title, metaLine(movie.year, movie.runtimeMinutes, movie.genres, movie.rating), movie.plot, 5)
@@ -232,7 +239,7 @@ internal fun ShowPage(video: VideoApi, nav: Navigator, id: String) {
             val next = show.nextUp
             // Opens on the season you're up to.
             val current = show.seasons.firstOrNull { it.number == (chosen ?: next?.season) } ?: show.seasons.firstOrNull()
-            LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(top = 34.dp, bottom = 24.dp)) {
+            TitleList(top = 34.dp, bottom = 24.dp) {
                 item(key = "head") {
                     Column(Modifier.padding(horizontal = PageGutter)) {
                         TitleHead(show.title, metaLine(show.year, null, show.genres, show.rating), show.plot, 3)
@@ -333,6 +340,32 @@ internal fun ShowPage(video: VideoApi, nav: Navigator, id: String) {
     }
 }
 
+/** Scrolls only as far as it must to show what took focus. */
+@OptIn(ExperimentalFoundationApi::class)
+private val JustEnough = object : BringIntoViewSpec {}
+
+/**
+ * A title page's list, scrolling up and down only as far as focus needs. A TV's own lists pull
+ * whatever takes focus up to a third of the screen: a set's page, whose films row has focus from
+ * the start, and a film with a long plot (Pitch Black), whose Play button sits lower, opened
+ * with the title above the screen. Rows inside keep the TV's own way of scrolling sideways.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TitleList(top: Dp, bottom: Dp, content: LazyListScope.() -> Unit) {
+    val sideways = LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides JustEnough) {
+        LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(top = top, bottom = bottom)) {
+            object : LazyListScope by this {
+                override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) =
+                    this@LazyColumn.item(key, contentType) { CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) { content() } }
+                override fun items(count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?, itemContent: @Composable LazyItemScope.(Int) -> Unit) =
+                    this@LazyColumn.items(count, key, contentType) { CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) { itemContent(it) } }
+            }.content()
+        }
+    }
+}
+
 @Composable
 internal fun SetPage(video: VideoApi, nav: Navigator, id: String) {
     val (set, failed, retry) = rememberTitle(id) { video.set(it) }
@@ -340,7 +373,7 @@ internal fun SetPage(video: VideoApi, nav: Navigator, id: String) {
         set == null && failed -> PageMessage(stringResource(R.string.video_load_failed), stringResource(R.string.video_retry), retry)
         set == null -> PageMessage(stringResource(R.string.video_loading))
         else -> Backdrop(video, set.backdrop) {
-            LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(top = 44.dp, bottom = 28.dp)) {
+            TitleList(top = 44.dp, bottom = 28.dp) {
                 item(key = "head") {
                     Column(Modifier.padding(horizontal = PageGutter).padding(bottom = 22.dp)) {
                         TitleHead(set.name, pluralStringResource(R.plurals.video_set_films, set.films.size, set.films.size), set.overview, 4)

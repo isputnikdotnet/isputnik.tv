@@ -378,20 +378,21 @@ internal fun KindPage(video: VideoApi, store: VideoStore, nav: Navigator, kind: 
                         }
                     }
                 }
-                if (data.all.isNotEmpty()) {
-                    item(key = "all") {
+                // Every title of the kind, one list per library (groupByLibrary); the first
+                // list's heading carries the sort, which orders them all.
+                data.groups.forEachIndexed { at, group ->
+                    item(key = "all/${group.id}") {
                         Row(Modifier.padding(horizontal = PageGutter).padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SectionTitle(stringResource(if (kind == Kind.SHOWS) R.string.video_all_shows else R.string.video_all_movies), Modifier.weight(1f))
-                            SortControl(sort) { sortName = it.name }
+                            SectionTitle(group.name ?: stringResource(if (kind == Kind.SHOWS) R.string.video_all_shows else R.string.video_all_movies), Modifier.weight(1f))
+                            if (at == 0) SortControl(sort) { sortName = it.name }
                         }
                     }
-                    val grid = data.all.chunked(GridColumns)
-                    grid.forEachIndexed { index, row ->
-                        item(key = "grid/${row.first().id}") {
+                    group.items.chunked(GridColumns).forEachIndexed { index, row ->
+                        item(key = "grid/${group.id}/${row.first().id}") {
                             Row(Modifier.padding(horizontal = PageGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 row.forEach { title ->
                                     val card = summaryCard(video, nav, kind, title, "all")
-                                    PosterCard(card.title, card.picture, card.key, PosterWidth, PosterHeight, subtitle = card.subtitle, progress = card.progress, art = card.art, watched = card.watched, badge = unwatchedBadge(card.unwatched), isDefault = index == 0 && title === row.first() && data.banner == null && drawn.isEmpty(), onClick = card.onClick)
+                                    PosterCard(card.title, card.picture, card.key, PosterWidth, PosterHeight, subtitle = card.subtitle, progress = card.progress, art = card.art, watched = card.watched, badge = unwatchedBadge(card.unwatched), isDefault = at == 0 && index == 0 && title === row.first() && data.banner == null && drawn.isEmpty(), onClick = card.onClick)
                                 }
                             }
                         }

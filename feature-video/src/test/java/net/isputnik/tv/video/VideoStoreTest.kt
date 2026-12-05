@@ -131,4 +131,18 @@ class VideoStoreTest {
         val listed = listOf(ListedTitle("movies", "m", "Film"), ListedTitle("shows", "s", "Show"))
         assertEquals(listOf("s"), listed.ofKind(Kind.SHOWS).map { it.id })
     }
+
+    @Test fun `the list under the rows is one per library, the biggest first`() {
+        fun film(id: String, library: String?) = Summary(id, id, libraryId = library)
+        val libraries = listOf(LibraryRef("c", "Concerts", "movies"), LibraryRef("k", "Kids Movies", "movies"), LibraryRef("m", "Movies", "movies"))
+        val all = listOf(film("a", "m"), film("b", "c"), film("d", "m"), film("e", "k"), film("f", "m"), film("g", "k"))
+        val groups = groupByLibrary(all, libraries)
+        assertEquals(listOf("Movies", "Kids Movies", "Concerts"), groups.map { it.name })
+        assertEquals(listOf("a", "d", "f"), groups.first().items.map { it.id })
+        // One library, or an engine that doesn't say which: one list, named after the kind.
+        assertEquals(listOf<String?>(null), groupByLibrary(all.filter { it.libraryId == "m" }, libraries).map { it.name })
+        assertEquals(listOf<String?>(null), groupByLibrary(all.map { it.copy(libraryId = null) }, libraries).map { it.name })
+        assertEquals(listOf<String?>(null), groupByLibrary(all, emptyList()).map { it.name })
+        assertTrue(groupByLibrary(emptyList(), libraries).isEmpty())
+    }
 }

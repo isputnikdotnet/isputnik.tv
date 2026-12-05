@@ -138,8 +138,30 @@ fun List<ListedTitle>.ofKind(kind: Kind) = filter { it.kind == kind.path }
 @JvmName("continueOfKind")
 fun List<ContinueItem>.ofKind(kind: Kind) = filter { if (kind == Kind.SHOWS) it.show != null else it.show == null }
 
+/** One list under the rows: a library's titles, or (name null) every title of the kind. */
+data class LibraryGroup(val id: String, val name: String?, val items: List<Summary>)
+
+/**
+ * Every title of the kind, one list per library (owner, 2026-12-04: Concerts are films, but
+ * not among the household's films). The biggest library comes first, so a household's main
+ * films lead and a small Concerts or Kids library follows. With one library, or an engine that
+ * doesn't say which library a title is in, it is one list, named after the kind. Titles of a
+ * library missing from the list keep their order, in one list at the end.
+ */
+fun groupByLibrary(all: List<Summary>, libraries: List<LibraryRef>): List<LibraryGroup> {
+    if (all.isEmpty()) return emptyList()
+    val named = libraries.associateBy { it.id }
+    val byLibrary = all.groupBy { it.libraryId?.takeIf(named::containsKey) }
+    if (byLibrary.size < 2) return listOf(LibraryGroup("all", null, all))
+    return byLibrary.entries
+        .filter { it.key != null }
+        .sortedWith(compareByDescending<Map.Entry<String?, List<Summary>>> { it.value.size }.thenBy(String.CASE_INSENSITIVE_ORDER) { named.getValue(it.key!!).name })
+        .map { LibraryGroup(it.key!!, named.getValue(it.key!!).name, it.value) } +
+        listOfNotNull(byLibrary[null]?.let { LibraryGroup("other", null, it) })
+}
+
 /** A Movies or Shows tab: its banner, its rows, then every title of the kind. */
-data class KindData(val banner: BannerModel?, val resume: List<ContinueItem>, val rows: List<HomeEntry>, val all: List<Summary>) {
+data class KindData(val banner: BannerModel?, val resume: List<ContinueItem>, val rows: List<HomeEntry>, val all: List<Summary>, val groups: List<LibraryGroup> = groupByLibrary(all, emptyList())) {
     /** Whether the rows have anything to draw (the list below them is separate). */
     val rowsEmpty: Boolean
         get() = resume.isEmpty() && rows.all { (it as? HomeEntry.Titles)?.items?.isEmpty() ?: (it as? HomeEntry.Sets)?.sets?.isEmpty() ?: true }
@@ -189,9 +211,9 @@ class VideoStore(private val video: VideoApi) {
         val resume = video.continueWatching().ofKind(kind)
         val layout = video.homeLayout()
         val rows = (layout?.rows ?: DefaultRows).filter { !it.hidden }
-        val libraryNames = if (rows.any { it.libraries.isNotEmpty() }) {
-            runCatching { video.libraries() }.getOrDefault(emptyList()).associate { it.id to it.name }
-        } else emptyMap()
+        // Names rows asking for libraries, and splits the list under them by library.
+        val libraries = runCatching { video.libraries() }.getOrDefault(emptyList())
+        val libraryNames = libraries.associate { it.id to it.name }
         val entries = rows.mapNotNull { row ->
             val narrowed = rowFor(row, kind) ?: return@mapNotNull null
             val name = nameFor(row, narrowed, libraryNames)
@@ -212,6 +234,6 @@ class VideoStore(private val video: VideoApi) {
         val first = entries.firstNotNullOfOrNull { (it as? HomeEntry.Titles)?.items?.firstOrNull() }?.id
         val banner = resume.firstOrNull()?.let { resumeBanner(it) }
             ?: titleBanner(kind, first ?: (if (sort == Sort.ADDED) all.firstOrNull() else video.list(kind, Sort.ADDED).firstOrNull())?.id)
-        tabs[kind to sort] = KindData(banner, resume, entries, all)
+        tabs[kind to sort] = KindData(banner, resume, entries, all, groupByLibrary(all, libraries.filter { it.kind == null || it.kind == kind.path }))
     }
 }
