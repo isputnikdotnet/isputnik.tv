@@ -110,6 +110,17 @@ private val ThanksgivingPalette = TvPalette(
     muted = Color(0xFFC7A98E)
 )
 
+/** Home's tokens.css as it stands: fir green with gold. */
+private val ChristmasPalette = TvPalette(
+    background = Color(0xFF071510),
+    surface = Color(0xFF10271E),
+    surfaceRaised = Color(0xFF19382B),
+    accent = Color(0xFFE8BD6D),
+    onAccent = Color(0xFF071510),
+    text = Color(0xFFF7F0DF),
+    muted = Color(0xFFACC1B2)
+)
+
 /** Light's sage green, at night. */
 private val LightPalette = TvPalette(
     background = Color(0xFF101C1B),
@@ -153,6 +164,7 @@ fun paletteFor(theme: String?): TvPalette = when (theme) {
     "plain-light" -> PlainLightPalette
     "minimalist" -> MinimalistPalette
     "thanksgiving" -> ThanksgivingPalette
+    "christmas" -> ChristmasPalette
     else -> OrbitPalette
 }
 
