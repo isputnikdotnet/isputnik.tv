@@ -14,5 +14,9 @@ dependencies {
     implementation(libs.media3.hls)
     implementation(libs.media3.okhttp)
     implementation(libs.okhttp)
+    constraints {
+        // Media3 1.11.1 asks for Guava 33.3.1, which has GHSA-xxph-c9ww-hj94.
+        implementation(libs.guava)
+    }
     testImplementation(libs.junit)
 }
