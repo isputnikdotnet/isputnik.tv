@@ -1,6 +1,7 @@
 package net.isputnik.tv.photos
 
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -57,8 +59,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -75,14 +75,21 @@ import androidx.compose.ui.input.key.key as composeKey
 private val CaptionText = Color(0xFFF1F3EE)
 private val CaptionMuted = Color(0xB3F1F3EE)
 
+/** The keys that take an album's show back to its grid; Back does too ([BackHandler] in Show). */
+private val GRID_KEYS = setOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU)
+
 /**
  * A pick played live (P2 of home's docs/tv-photos-plan.md): each photo fitted to the screen on
  * black, for its slideshow's time or an album's six seconds, changing as the slideshow says.
  * The next photo is fetched ahead, so a slide never waits on the network. Left and Right step,
  * OK pauses, any other key brings the caption back for a while, and Back leaves (the shell's).
+ *
+ * An album has a second face, its photos as small pictures ([AlbumGrid]): it opens there
+ * unless [play] says to run the show at once, and Down or Back in the show goes back to it, on
+ * the photo the show was on. A slideshow is only ever shown.
  */
 @Composable
-internal fun PhotoViewer(photos: PhotosApi, item: TvPhotoItem) {
+internal fun PhotoViewer(photos: PhotosApi, item: TvPhotoItem, play: Boolean = false) {
     val assets = remember(item) { mutableStateListOf<PhotoAsset>() }
     /** How many there are to see; -1 until home says. */
     var total by remember(item) { mutableIntStateOf(-1) }
@@ -120,14 +127,46 @@ internal fun PhotoViewer(photos: PhotosApi, item: TvPhotoItem) {
         assets.isEmpty() -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.photos_loading), color = CaptionMuted, fontSize = 16.sp)
         }
-        else -> Show(photos, item, assets, total)
+        else -> {
+            var grid by remember(item) { mutableStateOf(!item.isSlideshow && !play) }
+            /** Where the show starts, and the photo the grid focuses (null: its Play). */
+            var at by remember(item) { mutableStateOf<Int?>(null) }
+            /** Shown from a picture picked in the grid: that one stays until OK (a video plays). */
+            var picked by remember(item) { mutableStateOf(false) }
+            /** Each showing starts fresh, with its own clock and players. */
+            var showing by remember(item) { mutableIntStateOf(0) }
+            if (grid) {
+                AlbumGrid(
+                    photos, item, assets, total, focusIndex = at,
+                    onOpen = { at = it; picked = true; showing++; grid = false },
+                    onPlay = { at = 0; picked = false; showing++; grid = false }
+                )
+            } else key(showing) {
+                val start = at ?: 0
+                Show(
+                    photos, item, assets, total,
+                    start = start,
+                    startPaused = picked && !playsInPlace(assets.getOrNull(start)),
+                    onGrid = if (item.isSlideshow) null else { index -> at = index; grid = true }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun Show(photos: PhotosApi, item: TvPhotoItem, assets: List<PhotoAsset>, total: Int) {
-    var index by remember { mutableIntStateOf(0) }
-    var paused by remember { mutableStateOf(false) }
+private fun Show(
+    photos: PhotosApi,
+    item: TvPhotoItem,
+    assets: List<PhotoAsset>,
+    total: Int,
+    start: Int = 0,
+    startPaused: Boolean = false,
+    /** An album's way back to its grid, on the photo shown; null for a slideshow. */
+    onGrid: ((Int) -> Unit)? = null
+) {
+    var index by remember { mutableIntStateOf(start) }
+    var paused by remember { mutableStateOf(startPaused) }
     /** The slide whose picture has drawn (or failed to): its time starts only then. */
     var drawn by remember { mutableIntStateOf(-1) }
     /** Which way the last step went, for a sliding change. */
@@ -222,6 +261,9 @@ private fun Show(photos: PhotosApi, item: TvPhotoItem, assets: List<PhotoAsset>,
     }
     LaunchedEffect(paused, index, videoHere) { clips.playWhenReady = videoHere && !paused }
 
+    // An album's Back goes to its grid; registered after the shell's, so it comes first.
+    BackHandler(enabled = onGrid != null) { onGrid?.invoke(index) }
+
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestWhenReady() }
     val change = remember(item) { Change.of(if (item.isSlideshow) item.transition else null) }
@@ -229,12 +271,17 @@ private fun Show(photos: PhotosApi, item: TvPhotoItem, assets: List<PhotoAsset>,
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            // An album's grid: Down or Menu.
+            if (onGrid != null && event.composeKey.nativeKeyCode in GRID_KEYS) {
+                onGrid(index)
+                return@onPreviewKeyEvent true
+            }
             when (event.composeKey.nativeKeyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { step(-1); wake++; true }
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> { step(1); wake++; true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                 KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { paused = !paused; wake++; true }
-                // Back is the shell's: it leaves.
+                // Back is the shell's: it leaves (an album's goes to its grid: BackHandler above).
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> false
                 else -> { wake++; true }
             }
@@ -273,10 +320,7 @@ private fun Show(photos: PhotosApi, item: TvPhotoItem, assets: List<PhotoAsset>,
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
-                            PlayerView(ctx).apply {
-                                useController = false
-                                isFocusable = false
-                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            homeVideoView(ctx).apply {
                                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 player = clips
                             }
@@ -288,13 +332,13 @@ private fun Show(photos: PhotosApi, item: TvPhotoItem, assets: List<PhotoAsset>,
         }
 
         AnimatedVisibility(captionOn || paused, enter = fadeIn(tween(250)), exit = fadeOut(tween(600)), modifier = Modifier.align(Alignment.BottomStart)) {
-            Caption(item, current, current?.let { details[it.id] }, index, total, paused)
+            Caption(item, current, current?.let { details[it.id] }, index, total, paused, onGrid != null)
         }
     }
 }
 
 @Composable
-private fun Caption(item: TvPhotoItem, asset: PhotoAsset?, detail: AssetDetail?, index: Int, total: Int, paused: Boolean) {
+private fun Caption(item: TvPhotoItem, asset: PhotoAsset?, detail: AssetDetail?, index: Int, total: Int, paused: Boolean, hasGrid: Boolean) {
     val locale = LocalConfiguration.current.locales[0]
     val decade = stringResource(R.string.photos_decade)
     val resources = LocalContext.current.resources
@@ -318,7 +362,7 @@ private fun Caption(item: TvPhotoItem, asset: PhotoAsset?, detail: AssetDetail?,
                 if (people != null) {
                     Text(people, color = CaptionText, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
-                Text(stringResource(R.string.photos_keys), color = CaptionMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(if (hasGrid) R.string.photos_keys_album else R.string.photos_keys), color = CaptionMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (paused) {

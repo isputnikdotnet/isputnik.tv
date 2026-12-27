@@ -53,7 +53,7 @@ import net.isputnik.tv.core.R as CoreR
 sealed interface PhotosRoute : Route {
     data object Home : PhotosRoute { override val key = "photos" }
     /** Watching one pick; it carries the pick as the list said it, so the viewer needn't ask. */
-    data class View(val item: TvPhotoItem) : PhotosRoute { override val key = "photos/view/${item.pickId}" }
+    data class View(val item: TvPhotoItem, val play: Boolean = false) : PhotosRoute { override val key = "photos/view/${item.pickId}" }
 }
 
 /**
@@ -76,7 +76,7 @@ class PhotosFeature(api: ApiClient) : Feature {
                 // A slideshow with a movie this viewer may watch plays it; otherwise, or if
                 // it won't play, the show runs live.
                 var live by remember(page) { mutableStateOf(!page.item.movie) }
-                if (live) PhotoViewer(photos, page.item)
+                if (live) PhotoViewer(photos, page.item, page.play)
                 else SlideshowMovie(photos, page.item, onEnded = { nav.back() }, onFailed = { live = true })
             }
         }
@@ -108,7 +108,7 @@ private fun PhotosPage(photos: PhotosApi, nav: Navigator) {
             val albums = list.filterNot { it.isSlideshow }
             LazyColumn(state = rememberLazyListState(), contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)) {
                 item(key = "banner") {
-                    Box(Modifier.padding(horizontal = Gutter).padding(bottom = 18.dp)) { Banner(photos, list.first()) { nav.push(PhotosRoute.View(it)) } }
+                    Box(Modifier.padding(horizontal = Gutter).padding(bottom = 18.dp)) { Banner(photos, list.first()) { nav.push(PhotosRoute.View(it, play = true)) } }
                 }
                 if (slideshows.isNotEmpty()) item(key = "slideshows") { PickRow(photos, stringResource(R.string.photos_row_slideshows), slideshows) { nav.push(PhotosRoute.View(it)) } }
                 if (albums.isNotEmpty()) item(key = "albums") { PickRow(photos, stringResource(R.string.photos_row_albums), albums) { nav.push(PhotosRoute.View(it)) } }

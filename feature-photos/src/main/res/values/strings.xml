@@ -18,6 +18,8 @@
     <string name="photos_decade">%ds</string>
     <string name="photos_paused">Paused</string>
     <string name="photos_keys">◀ ▶ step · OK pause · Back leave</string>
+    <string name="photos_keys_album">◀ ▶ step · OK pause · ▼ or Back all photos</string>
+    <string name="photos_play_show">Play slideshow</string>
     <string name="photos_nothing">There\'s nothing here for you to see.</string>
     <plurals name="photos_more_people">
         <item quantity="one">and %d more</item>

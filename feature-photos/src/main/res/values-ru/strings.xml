@@ -20,6 +20,8 @@
     <string name="photos_decade">%d-е</string>
     <string name="photos_paused">Пауза</string>
     <string name="photos_keys">◀ ▶ листать · OK пауза · Назад выйти</string>
+    <string name="photos_keys_album">◀ ▶ листать · OK пауза · ▼ или Назад все фото</string>
+    <string name="photos_play_show">Слайд-шоу</string>
     <string name="photos_nothing">Здесь нет ничего, что вам можно показать.</string>
     <plurals name="photos_more_people">
         <item quantity="one">и ещё %d</item>
