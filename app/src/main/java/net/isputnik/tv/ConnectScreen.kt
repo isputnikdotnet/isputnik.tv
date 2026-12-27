@@ -1,5 +1,7 @@
 package net.isputnik.tv
 
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,9 +50,16 @@ internal fun ConnectScreen(api: ApiClient, onConnected: () -> Unit) {
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // The Fire keyboard outlives the field: left open, it stayed on the window and came back
+    // over the next page that took focus (an album's photos). Closed when this screen goes.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        onDispose { hideKeyboard(view) }
+    }
 
     fun connect() {
         if (busy) return
+        hideKeyboard(view)
         val normalized = ServerAddress.normalize(address)
         if (normalized == null) {
             error = R.string.connect_invalid
@@ -88,7 +99,8 @@ internal fun ConnectScreen(api: ApiClient, onConnected: () -> Unit) {
             textStyle = TextStyle(color = TvColors.Text, fontSize = 22.sp),
             cursorBrush = SolidColor(TvColors.Accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onDone = { connect() }),
+            // Any of the keyboard's actions: the Fire keyboard says Next where others say Done.
+            keyboardActions = KeyboardActions { connect() },
             modifier = Modifier
                 .width(520.dp)
                 .focusRequester(focus)
@@ -101,4 +113,9 @@ internal fun ConnectScreen(api: ApiClient, onConnected: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         TvButton(stringResource(if (busy) R.string.connect_busy else R.string.connect_action)) { connect() }
     }
+}
+
+/** Closes the on-screen keyboard over this window, whoever opened it. */
+private fun hideKeyboard(view: View) {
+    view.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
 }
